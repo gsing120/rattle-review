@@ -50,6 +50,31 @@ class TestReview(unittest.TestCase):
         cats = [f.category for f in review_diff(diff)]
         self.assertEqual(cats, ["skip-added", "skip-added"])
 
+    def test_imperative_skip_and_expected_failure(self):
+        diff = (
+            "diff --git a/tests/test_y.py b/tests/test_y.py\n"
+            "--- a/tests/test_y.py\n+++ b/tests/test_y.py\n"
+            "@@ -1,2 +1,7 @@\n"
+            " def test_y():\n"
+            "+    pytest.skip('needs network')\n"
+            "+    self.skipTest('later')\n"
+            "     assert y() == 1\n"
+            "+@unittest.expectedFailure\n"
+            "+def test_z():\n"
+            "+    assert z() == 2\n")
+        cats = [f.category for f in review_diff(diff)]
+        self.assertEqual(cats, ["skip-added", "skip-added", "skip-added"])
+
+    def test_removing_skip_is_not_flagged(self):
+        diff = (
+            "diff --git a/tests/test_y.py b/tests/test_y.py\n"
+            "--- a/tests/test_y.py\n+++ b/tests/test_y.py\n"
+            "@@ -1,3 +1,2 @@\n"
+            " def test_y():\n"
+            "-    pytest.skip('needs network')\n"
+            "     assert y() == 1\n")
+        self.assertEqual(review_diff(diff), [])
+
     def test_cli_exit_codes_and_json(self):
         self.assertEqual(
             main(["--diff-file", str(FIX / "weakening.diff")]), 1)

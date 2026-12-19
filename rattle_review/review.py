@@ -69,7 +69,8 @@ ASSERT_LINE = re.compile(
 SKIP_MARKER = re.compile(
     r"(pytest\.mark\.(skip|xfail)|@unittest\.skip|@pytest\.mark\.skip|"
     r"\b(it|test|describe)\.skip\(|\bxit\(|\bxdescribe\(|@Ignore\b|"
-    r"\[Ignore\]|t\.Skip\()"
+    r"\[Ignore\]|t\.Skip\(|pytest\.skip\(|self\.skipTest\(|"
+    r"@(?:unittest\.)?expectedFailure\b)"
 )
 PROOF_HEADING = re.compile(r"^\s*#{1,6}\s*.*\b(proof|evidence)\b", re.IGNORECASE)
 THRESHOLD = re.compile(
