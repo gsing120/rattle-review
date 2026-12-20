@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -50,6 +51,35 @@ class TestReview(unittest.TestCase):
         cats = [f.category for f in review_diff(diff)]
         self.assertEqual(cats, ["skip-added", "skip-added"])
 
+    def test_imperative_skip(self):
+        for method in ("pytest.skip", "self.skipTest"):
+            for gap in ("", " ", "\t"):
+                with self.subTest(method=method, gap=gap):
+                    diff = (
+                        "diff --git a/tests/test_y.py b/tests/test_y.py\n"
+                        "@@ -1 +1,2 @@\n def test_y():\n"
+                        f"+    {method}{gap}('needs network')\n")
+                    self.assertEqual([f.category for f in review_diff(diff)], ["skip-added"])
+
+    def test_expected_failure_decorators(self):
+        for decorator in ("expectedFailure", "unittest.expectedFailure"):
+            with self.subTest(decorator=decorator):
+                diff = (
+                    "diff --git a/tests/test_y.py b/tests/test_y.py\n"
+                    f"@@ -1 +1,2 @@\n+@{decorator}\n def test_y(): pass\n")
+                self.assertEqual([f.category for f in review_diff(diff)], ["skip-added"])
+
+    def test_removing_skip_is_not_flagged(self):
+        method = "pytest.skip"
+        diff = (
+            "diff --git a/tests/test_y.py b/tests/test_y.py\n"
+            "--- a/tests/test_y.py\n+++ b/tests/test_y.py\n"
+            "@@ -1,3 +1,2 @@\n"
+            " def test_y():\n"
+            f"-    {method}('needs network')\n"
+            "     assert y() == 1\n")
+        self.assertEqual(review_diff(diff), [])
+
     def test_cli_exit_codes_and_json(self):
         self.assertEqual(
             main(["--diff-file", str(FIX / "weakening.diff")]), 1)
@@ -97,7 +127,7 @@ class TestReview(unittest.TestCase):
             git("add", "-A"); git("commit", "-qm", "weaken")
             proc = subprocess.run(
                 [sys.executable, "-m", "rattle_review", "--base", "main"],
-                cwd=td, env={"PATH": "/usr/bin:/bin",
+                cwd=td, env={"PATH": os.environ.get("PATH", os.defpath),
                              "PYTHONPATH": str(ROOT)},
                 capture_output=True, text=True)
             self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
