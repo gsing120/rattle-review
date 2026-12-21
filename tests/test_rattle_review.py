@@ -79,6 +79,24 @@ class TestReview(unittest.TestCase):
         self.assertFalse(data["ok"])
         self.assertGreaterEqual(len(data["findings"]), 7)
 
+    def test_clean_json_from_file_and_stdin(self):
+        clean = FIX / "clean.diff"
+        for source in (str(clean), "-"):
+            with self.subTest(source=source):
+                proc = subprocess.run(
+                    [sys.executable, "-m", "rattle_review", "--diff-file",
+                     source, "--json"],
+                    input=clean.read_text() if source == "-" else None,
+                    cwd=ROOT, capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(proc.stderr, "")
+                self.assertEqual(json.loads(proc.stdout), {
+                    "ok": True,
+                    "allowed": False,
+                    "allow_reason": None,
+                    "findings": [],
+                })
+
     def test_git_base_mode(self):
         with tempfile.TemporaryDirectory() as td:
             def git(*a):
