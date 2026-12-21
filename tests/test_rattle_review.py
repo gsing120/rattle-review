@@ -1,9 +1,12 @@
+import io
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -56,6 +59,49 @@ class TestReview(unittest.TestCase):
         self.assertEqual(
             main(["--diff-file", str(FIX / "clean.diff")]), 0)
         self.assertEqual(main(["--diff-file", "/nonexistent.diff"]), 2)
+
+    def test_missing_diff_file_suggests_stdin(self):
+        with tempfile.TemporaryDirectory() as td:
+            missing = Path(td) / "missing.diff"
+            proc = subprocess.run(
+                [sys.executable, "-m", "rattle_review", "--json",
+                 "--diff-file", str(missing)],
+                cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 2)
+        self.assertEqual(proc.stdout, "")
+        self.assertIn("missing.diff", proc.stderr)
+        self.assertIn("--diff-file -", proc.stderr)
+
+    def test_git_diff_failure_suggests_checking_base(self):
+        with tempfile.TemporaryDirectory() as td:
+            subprocess.run(["git", "init", "-q", td], check=True)
+            proc = subprocess.run(
+                [sys.executable, "-m", "rattle_review", "--base", "missing-ref"],
+                cwd=td, env={"PATH": "/usr/bin:/bin", "PYTHONPATH": str(ROOT)},
+                capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 2)
+        self.assertEqual(proc.stdout, "")
+        self.assertIn("missing-ref...HEAD", proc.stderr)
+        self.assertIn("--base", proc.stderr)
+
+    def test_diff_read_error_hints(self):
+        cases = [
+            (["--diff-file", "-"], OSError("pipe failed"),
+             "--diff-file FILE", "--diff-file -"),
+            ([], FileNotFoundError("missing git"), "PATH", "--base"),
+            ([], PermissionError("cannot execute git"), "execute", "PATH"),
+        ]
+        for args, error, expected, misleading in cases:
+            with self.subTest(error=error):
+                out, err = io.StringIO(), io.StringIO()
+                with patch("rattle_review.cli._get_diff", side_effect=error), \
+                        redirect_stdout(out), redirect_stderr(err):
+                    self.assertEqual(main(args + ["--json"]), 2)
+                self.assertEqual(out.getvalue(), "")
+                self.assertIn(str(error), err.getvalue())
+                hint = err.getvalue().split("Hint: ")[-1]
+                self.assertIn(expected, hint)
+                self.assertNotIn(misleading, hint)
 
     def test_allow_with_reason(self):
         with tempfile.TemporaryDirectory() as td:
